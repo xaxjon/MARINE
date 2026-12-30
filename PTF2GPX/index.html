@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Xaxero PTF2GPX converts MaxSea Classic PTF tracks to GPX files for OpenCPN, entirely in your browser.">
+  <meta name="theme-color" content="#0a1628">
+  <title>Xaxero PTF2GPX — MaxSea to OpenCPN</title>
+  <link rel="icon" href="images/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-logo" href="https://www.xaxero.com" aria-label="Xaxero website">
+        <img src="images/XaxeroLogoSansSloganCopy.png" alt="Xaxero">
+      </a>
+      <div class="product-name"><span class="tag">Marine utility</span><strong>PTF2GPX</strong></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">XAXERO · SOFTWARE FOR EXTENDING YOUR HORIZON</p>
+        <h1>Legacy tracks.<br><span class="accent">Modern charts.</span></h1>
+        <p class="subtitle">Convert MaxSea Classic tracks into GPX 1.1 files for OpenCPN. Coordinates and available UTC timestamps are preserved, directly on your device.</p>
+        <div class="format-badges" aria-label="Supported formats">
+          <span>MAXSEA 800L</span><i aria-hidden="true">→</i><span>GPX 1.1</span><i aria-hidden="true">→</i><span>OPENCPN</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="container converter-section" aria-label="PTF to GPX converter">
+      <div class="converter-panel">
+        <div id="drop-zone" class="drop-zone">
+          <input id="file-input" type="file" accept=".ptf,application/octet-stream" multiple hidden>
+          <div class="file-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><path d="M13 4h14l10 10v30H13z"/><path d="M27 4v11h10M19 27l5 5 7-9"/></svg>
+          </div>
+          <h2>Drop PTF files here</h2>
+          <p>Convert one file or a complete batch</p>
+          <button id="choose-button" class="button primary" type="button">Choose PTF files</button>
+          <p class="format-note">MaxSea Classic 800L track layers · Multiple files supported</p>
+        </div>
+
+        <div id="working" class="working" hidden>
+          <span class="spinner" aria-hidden="true"></span><span id="working-text">Converting…</span>
+        </div>
+        <p id="error" class="message error" role="alert" hidden></p>
+
+        <section id="result" class="result" aria-labelledby="result-title" hidden>
+          <div class="result-heading">
+            <div>
+              <p class="eyebrow success">CONVERSION COMPLETE</p>
+              <h2 id="result-title">Your GPX files are ready.</h2>
+            </div>
+          </div>
+
+          <dl class="stats">
+            <div><dt>Files converted</dt><dd id="file-count">—</dd></div>
+            <div><dt>Track points</dt><dd id="point-count">—</dd></div>
+            <div><dt>Tracks</dt><dd id="track-count">—</dd></div>
+            <div><dt>Skipped fixes</dt><dd id="skipped-count">—</dd></div>
+          </dl>
+
+          <div id="files-list" class="files-list"></div>
+
+          <div id="preview-wrap" class="preview-wrap">
+            <h3>Track preview</h3>
+            <p id="preview-caption" class="preview-caption"></p>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>#</th><th>Latitude</th><th>Longitude</th><th>UTC time</th></tr></thead>
+                <tbody id="preview"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="support-note">
+        <strong>Track conversion only.</strong> MaxSea marks, routes and boundaries are not included. Invalid coordinates, including GPS dropouts at 0°N 0°E, are skipped and reported above.
+      </aside>
+    </section>
+
+    <section class="container instructions" aria-labelledby="import-title">
+      <div class="instruction-heading">
+        <p class="eyebrow">NEXT PORT OF CALL</p>
+        <h2 id="import-title">Import into <span class="accent">OpenCPN</span></h2>
+        <p>Each converted source file has its own GPX download.</p>
+      </div>
+      <ol>
+        <li><span>01</span><div><strong>Download</strong>Save each converted GPX file.</div></li>
+        <li><span>02</span><div><strong>Open Route &amp; Mark Manager</strong>Find it in OpenCPN’s main tools.</div></li>
+        <li><span>03</span><div><strong>Import GPX</strong>Select the file to load your legacy track.</div></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <a href="https://www.xaxero.com" class="footer-link">www.xaxero.com</a>
+        <p>Marine Software Engineering · Providing quality solutions since 1995</p>
+      </div>
+      <p class="privacy"><span></span> Files stay on your device · No navigation data is uploaded</p>
+    </div>
+  </footer>
+
+  <dialog id="disclaimer-dialog" class="disclaimer-dialog" aria-labelledby="disclaimer-title" aria-describedby="disclaimer-copy">
+    <div class="disclaimer-body">
+      <p class="eyebrow">PLEASE READ BEFORE CONVERTING</p>
+      <h2 id="disclaimer-title">Disclaimer &amp; Navigation Warning</h2>
+      <div id="disclaimer-copy" class="disclaimer-copy">
+        <p>Use this converter entirely at your own risk. This software is provided "as is," without warranty of any kind—express or implied—including accuracy, completeness, or fitness for a particular purpose.</p>
+        <p>Because the legacy MaxSea PTF format is proprietary and undocumented, converted GPX files may contain coordinate inaccuracies, datum discrepancies, dropped points, omitted marks or timestamps, or incorrectly joined track segments. Output from this tool must never be used as a primary means of navigation. The user is solely responsible for inspecting and verifying all converted tracks against official, current nautical charts and primary navigational instruments before relying on them at sea.</p>
+        <p>Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, or consequential damages—including grounding, collision, vessel damage, personal injury, or data loss—arising out of the use of this tool or its output. This is an independent utility and is not affiliated with, endorsed by, or supported by MaxSea, TIMEZERO, or OpenCPN.</p>
+      </div>
+    </div>
+    <div class="disclaimer-actions">
+      <button id="cancel-disclaimer" class="button secondary" type="button" autofocus>Cancel</button>
+      <button id="acknowledge-disclaimer" class="button primary" type="button">Acknowledge</button>
+    </div>
+  </dialog>
+
+  <script src="ptf.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

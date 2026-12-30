@@ -1,6 +1,6 @@
 # MARINE
 
-Marine web tools for weather and navigation, from Xaxero Marine Software. Each tool is a self-contained HTML page — no build step, no backend. Open directly in a browser or serve from any static web server; most tools work offline once loaded.
+Marine web tools for weather and navigation, from Xaxero Marine Software. These browser-based tools have no build step or backend. Open each tool's HTML entry point directly or serve the repository from any static web server; most tools work offline once loaded.
 
 **For planning and training purposes only. Always navigate with official charts, publications, and notices to mariners.**
 
@@ -35,6 +35,12 @@ Marine web tools for weather and navigation, from Xaxero Marine Software. Each t
 |---|---|
 | `crewlist.html` | IMO Crew List Generator (FAL Form 5): fill in crew details and produce a compliant, printable arrival/departure crew list with built-in country codes. |
 | `paxlist.html` | IMO Passenger List Generator (FAL Form 6): same idea for passenger manifests. |
+
+## Track conversion
+
+| Folder | Description |
+|---|---|
+| `PTF2GPX/` | Xaxero PTF2GPX: convert MaxSea Classic 800L track layers to GPX 1.1 for OpenCPN. Supports batch conversion, preserves available UTC timestamps, and runs entirely in the browser without uploading navigation data. Open `PTF2GPX/index.html` to use it. The converter exports tracks only and displays a navigation warning before every conversion. |
 
 ## License
 
