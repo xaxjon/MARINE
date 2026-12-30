@@ -182,6 +182,7 @@
         const CONFIG = {
             GRID_SIZE: 9, 
             API_COOLDOWN: 5000,
+            CACHE_TTL: 30 * 60 * 1000,
             PARTICLE_COUNT: 4000,
             LIFETIME: 100,
             SPEED_SCALE: 0.0225, 
@@ -349,6 +350,31 @@
             }
         }
 
+        function windCacheKey(bounds, targetIso) {
+            const area = [bounds.latMin, bounds.latMax, bounds.lonMin, bounds.lonMax]
+                .map(value => value.toFixed(2)).join('_');
+            return `xaxero_wind_${area}_${targetIso}`;
+        }
+
+        function readWindCache(key) {
+            try {
+                const entry = JSON.parse(localStorage.getItem(key));
+                if (!entry || !Array.isArray(entry.matrix) || !entry.matrix.length || !entry.bounds) return null;
+                return entry;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function applyWindCache(entry) {
+            weatherMatrix = entry.matrix;
+            gridBounds = entry.bounds;
+            lastFetchTime = entry.fetchedAt;
+            isDataValid = true;
+            document.getElementById('data-time').innerText = entry.validTime;
+            if (appState.isobars) drawIsobars();
+        }
+
         async function fetchRealData() {
             updateStatus('loading');
             
@@ -358,8 +384,16 @@
             const lonMin = bounds.getWest();
             const lonMax = bounds.getEast();
 
-            // Store Grid Bounds for Interpolation
-            gridBounds = { latMin, latMax, lonMin, lonMax };
+            const requestedBounds = { latMin, latMax, lonMin, lonMax };
+            const targetIso = new Date(Date.now() + appState.offset * 3600000).toISOString().slice(0, 13);
+            const cacheKey = windCacheKey(requestedBounds, targetIso);
+            const cached = readWindCache(cacheKey);
+
+            if (cached && Date.now() - cached.fetchedAt < CONFIG.CACHE_TTL) {
+                applyWindCache(cached);
+                updateStatus('cached');
+                return;
+            }
 
             const latStep = (latMax - latMin) / (CONFIG.GRID_SIZE - 1);
             const lonStep = (lonMax - lonMin) / (CONFIG.GRID_SIZE - 1);
@@ -377,16 +411,22 @@
                 }
             }
 
-            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m&forecast_days=2`;
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&start_hour=${targetIso}:00&end_hour=${targetIso}:00`;
 
             try {
                 const res = await fetch(url);
                 
-                if (res.status === 429) {
-                    backoffMultiplier = Math.min(backoffMultiplier * 2, 8);
-                    throw new Error("Rate Limit");
+                if (!res.ok) {
+                    let reason = `HTTP ${res.status}`;
+                    try {
+                        const body = await res.json();
+                        if (body.reason) reason = body.reason;
+                    } catch (e) {}
+                    const error = new Error(reason);
+                    error.status = res.status;
+                    error.dailyLimit = res.status === 429 && /daily api request limit/i.test(reason);
+                    throw error;
                 }
-                if (!res.ok) throw new Error("Net Error");
 
                 let data = await res.json();
                 if (!Array.isArray(data)) data = [data];
@@ -394,15 +434,10 @@
                 if(backoffMultiplier > 1) backoffMultiplier = Math.max(1, backoffMultiplier - 0.5);
 
                 weatherMatrix = [];
-                
-                const nowUTC = new Date();
-                const currentHour = nowUTC.getUTCHours(); 
-                let targetIndex = currentHour + appState.offset;
-                if (targetIndex >= 48) targetIndex = 47; 
-
-                const validTime = new Date(nowUTC);
-                validTime.setHours(validTime.getHours() + appState.offset);
-                document.getElementById('data-time').innerText = validTime.getUTCHours().toString().padStart(2,'0') + ":00 Z";
+                gridBounds = requestedBounds;
+                let validTime = `${targetIso.slice(11)}:00 Z`;
+                const firstHourly = data.find(pt => pt && pt.hourly && pt.hourly.time && pt.hourly.time[0]);
+                if (firstHourly) validTime = `${firstHourly.hourly.time[0].slice(11, 16)} Z`;
 
                 data.forEach((pt, i) => {
                     if(!pt.hourly) return;
@@ -410,9 +445,9 @@
                     const lat = parseFloat(lats[i]);
                     const lon = parseFloat(lons[i]);
                     
-                    const spd = pt.hourly.wind_speed_10m[targetIndex] || 0;
-                    const dir = pt.hourly.wind_direction_10m[targetIndex] || 0;
-                    const press = pt.hourly.pressure_msl[targetIndex] || 1013;
+                    const spd = pt.hourly.wind_speed_10m[0] || 0;
+                    const dir = pt.hourly.wind_direction_10m[0] || 0;
+                    const press = pt.hourly.pressure_msl[0] || 1013;
 
                     const rad = dir * (Math.PI / 180);
                     const u = -spd * Math.sin(rad);
@@ -421,18 +456,42 @@
                     weatherMatrix.push({ lat, lon, u, v, spd, press });
                 });
 
+                if (!weatherMatrix.length) throw new Error('Wind response contained no usable data');
+
                 lastFetchTime = Date.now();
                 isDataValid = true;
+                document.getElementById('data-time').innerText = validTime;
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify({
+                        fetchedAt: lastFetchTime,
+                        matrix: weatherMatrix,
+                        bounds: gridBounds,
+                        validTime
+                    }));
+                } catch (e) {}
+
                 updateStatus('live');
-                
                 if(appState.isobars) drawIsobars();
 
             } catch (e) {
                 console.warn("Fetch Error", e);
-                updateStatus('error');
-                if (e.message === "Rate Limit") {
-                     clearTimeout(fetchTimer);
-                     fetchTimer = setTimeout(fetchRealData, CONFIG.API_COOLDOWN * backoffMultiplier);
+                if (cached) {
+                    applyWindCache(cached);
+                    updateStatus('stale', e.dailyLimit ? 'DAILY LIMIT · CACHED' : 'CACHED · OFFLINE');
+                    return;
+                }
+
+                isDataValid = false;
+                weatherMatrix = [];
+                windCtx.clearRect(0, 0, windCanvas.width, windCanvas.height);
+                isobarCtx.clearRect(0, 0, isobarCanvas.width, isobarCanvas.height);
+                document.getElementById('data-time').innerText = 'NO WIND DATA';
+                updateStatus('error', e.dailyLimit ? 'DAILY API LIMIT' : e.status === 429 ? 'RATE LIMITED' : 'NET ERROR');
+
+                if (e.status === 429 && !e.dailyLimit) {
+                    backoffMultiplier = Math.min(backoffMultiplier * 2, 8);
+                    clearTimeout(fetchTimer);
+                    fetchTimer = setTimeout(fetchRealData, CONFIG.API_COOLDOWN * backoffMultiplier);
                 }
             }
         }
@@ -685,10 +744,15 @@
                 text.innerText = "FETCHING";
                 text.className = "text-[10px] text-yellow-400 font-mono";
                 bar.style.width = "100%";
-            } else if (state === 'live') {
-                light.className = "w-1.5 h-1.5 bg-emerald-500 rounded-full shadow-[0_0_8px_#10b981]";
-                text.innerText = "LIVE DATA";
-                text.className = "text-[10px] text-emerald-500 font-mono";
+            } else if (state === 'live' || state === 'cached' || state === 'stale') {
+                const stale = state === 'stale';
+                light.className = stale
+                    ? "w-1.5 h-1.5 bg-yellow-400 rounded-full shadow-[0_0_8px_orange]"
+                    : "w-1.5 h-1.5 bg-emerald-500 rounded-full shadow-[0_0_8px_#10b981]";
+                text.innerText = state === 'live' ? "LIVE DATA" : state === 'cached' ? "CACHED DATA" : extraText || "CACHED DATA";
+                text.className = stale
+                    ? "text-[10px] text-yellow-400 font-mono"
+                    : "text-[10px] text-emerald-500 font-mono";
                 bar.style.width = "0%";
             } else if (state === 'cooldown') {
                 light.className = "w-1.5 h-1.5 bg-sky-600 rounded-full";
@@ -696,7 +760,7 @@
                 text.className = "text-[10px] text-sky-600 font-mono";
             } else {
                 light.className = "w-1.5 h-1.5 bg-red-500 rounded-full";
-                text.innerText = "NET ERROR";
+                text.innerText = extraText || "NET ERROR";
                 text.className = "text-[10px] text-red-500 font-mono";
             }
         }

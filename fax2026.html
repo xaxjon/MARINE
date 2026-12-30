@@ -509,6 +509,14 @@
                             batchResult = await res.json();
                             break;
                         } else if (res.status === 429) {
+                            let reason = "";
+                            try {
+                                const body = await res.json();
+                                reason = body.reason || "";
+                            } catch (e) {}
+                            if (/daily api request limit/i.test(reason)) {
+                                throw new Error("Open-Meteo daily API request limit reached. Please try again tomorrow.");
+                            }
                             const delay = 2000 * Math.pow(2, attempt); // 2s, 4s, 8s
                             console.warn(`Rate limit hit on batch ${i+1}, retry ${attempt+1} in ${delay}ms`);
                             if(loadingTextEl) loadingTextEl.innerText = `RATE LIMITED - RETRYING IN ${delay/1000}s...`;
@@ -599,6 +607,7 @@
 
             } catch (e) {
                 console.error(e);
+                if (/daily api request limit/i.test(e.message)) throw e;
                 throw new Error("Satellite Link Unstable (API Batch Failed).");
             }
         }
